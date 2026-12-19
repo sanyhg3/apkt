@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Paper Trader</title>
+<script src="lightweight-charts.js"></script>
+<script src="engine.js"></script>
+<style>
+  :root{
+    --paper:#f2f4ef; --panel:#fbfcfa; --ink:#14213d; --mut:#5d6b82; --line:#d6dbd0;
+    --buy:#0f766e; --sell:#c2410c; --amber:#b7791f; --blue:#2447b5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  .num{font-variant-numeric:tabular-nums}
+  .wrap{max-width:1080px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(40px + env(safe-area-inset-bottom,0px))}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-bottom:12px;border-bottom:2px solid var(--ink)}
+  h1{margin:0;font:700 22px/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.2px}
+  .demo{display:inline-block;margin-top:6px;padding:1px 8px;border:1px solid var(--amber);color:var(--amber);font-size:12px;border-radius:3px}
+  .price{text-align:right}
+  .price b{font-size:28px;font-weight:600}
+  .price small{display:block;color:var(--mut)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sell);margin-right:6px}
+  .dot.on{background:var(--buy)}
+
+  .controls{display:grid;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:4px;overflow:hidden}
+  .seg button{border:0;background:transparent;color:var(--ink);padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
+  .seg button+button{border-left:1.5px solid var(--ink)}
+  .seg button.on{background:var(--ink);color:#fff}
+  select,.btn{font:inherit;padding:7px 12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:4px;cursor:pointer}
+  .btn:hover,select:hover{border-color:var(--ink)}
+  .btn.danger{color:var(--sell)}
+  .explain{margin:0;color:var(--mut);max-width:70ch}
+  .status{margin:0;font-weight:600}
+  .status.warn{color:var(--amber)}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+  .stat{padding:12px 12px 12px 0}
+  .stat+.stat{padding-left:12px;border-left:1px solid var(--line)}
+  .stat span{display:block;color:var(--mut);font-size:13px}
+  .stat b{font-size:20px;font-weight:600}
+  .pos{color:var(--buy)} .neg{color:var(--sell)}
+  .stat small{display:block;color:var(--mut)}
+  @media(max-width:620px){.stats{grid-template-columns:1fr 1fr}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}}
+
+  #chart{height:340px;margin-top:14px;background:var(--panel);border:1px solid var(--line)}
+  #eq{height:110px;margin-top:8px;background:var(--panel);border:1px solid var(--line)}
+  .cap{margin:6px 0 0;color:var(--mut);font-size:13px}
+
+  .cols{display:grid;grid-template-columns:1.3fr 1fr;gap:22px;margin-top:22px}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+  h2{margin:0 0 8px;font:700 17px/1.2 Georgia,"Times New Roman",serif}
+  .list{display:grid;gap:0;max-height:520px;overflow:auto;border-top:1px solid var(--line)}
+  .item{padding:9px 0 9px 12px;border-bottom:1px solid var(--line);border-left:4px solid var(--line)}
+  .item.buy{border-left-color:var(--buy)} .item.sell{border-left-color:var(--sell)}
+  .item .h{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+  .item .h span:last-child{color:var(--mut);font-weight:400;font-size:13px}
+  .item p{margin:2px 0 0}
+  .item .n{color:var(--mut);font-size:13px}
+  .item .e{color:var(--sell);font-size:13px}
+  .empty{padding:14px 0;color:var(--mut)}
+  .foot{margin-top:26px;color:var(--mut);font-size:13px}
+  dialog{border:1.5px solid var(--ink);border-radius:4px;background:var(--panel);color:var(--ink);width:min(560px,94vw);max-height:90vh;overflow:auto;padding:16px}
+  dialog::backdrop{background:rgba(20,33,61,.45)}
+  fieldset{border:1px solid var(--line);margin:0 0 12px;padding:8px 12px 10px}
+  legend{font-weight:700;padding:0 6px}
+  .fld{display:grid;gap:3px;margin:8px 0}
+  .fld input[type=text],.fld input[type=password],.fld input[type=number],.fld select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:#fff;width:100%}
+  .fld.chk{display:flex;gap:8px;align-items:center}
+  .hint{color:var(--mut);font-size:13px;margin:4px 0 0}
+  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI Paper Trader</h1>
+      <span class="demo">Demo money, real market prices</span>
+    </div>
+    <div class="price">
+      <b class="num" id="price">…</b>
+      <small><i class="dot" id="dot"></i><span id="sym">connecting</span></small>
+    </div>
+  </header>
+
+  <section class="controls">
+    <div class="row">
+      <div class="seg" role="group" aria-label="AI call limit">
+        <button data-mode="limited">Limited</button>
+        <button data-mode="unlimited">Unlimited</button>
+      </div>
+      <select id="provider" aria-label="AI provider"></select>
+      <button class="btn" id="toggle">Pause AI</button>
+      <button class="btn" id="run">Ask AI now</button>
+      <button class="btn danger" id="reset">Reset account</button>
+      <button class="btn" id="settings-btn">Settings</button>
+    </div>
+    <p class="explain" id="explain"></p>
+    <p class="status" id="status"></p>
+    <p class="status warn" id="notice" hidden></p>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><span>Equity</span><b class="num" id="s-eq">–</b></div>
+    <div class="stat"><span>Profit / loss</span><b class="num" id="s-pnl">–</b><small class="num" id="s-pct"></small></div>
+    <div class="stat"><span>Cash</span><b class="num" id="s-cash">–</b></div>
+    <div class="stat"><span>Position</span><b class="num" id="s-pos">None</b><small class="num" id="s-pos2"></small></div>
+  </section>
+
+  <div id="chart"></div>
+  <div id="eq"></div>
+  <p class="cap">Top: price candles with the AI's buys and sells. Bottom: your demo account value.</p>
+
+  <section class="cols">
+    <div>
+      <h2>What the AI decided</h2>
+      <div class="list" id="decisions"><div class="empty">Waiting for the first decision.</div></div>
+    </div>
+    <div>
+      <h2>Trades</h2>
+      <div class="list" id="trades"><div class="empty">No trades yet.</div></div>
+    </div>
+  </section>
+
+  <p class="foot">Prices are real, money is not. Paper results look better than real trading: real fills, spreads and delays differ. This is a learning demo, not financial advice.</p>
+</div>
+
+<dialog id="dlg">
+  <h2>Settings</h2>
+  <div id="dlg-body"></div>
+  <p class="hint">Keys stay on this phone. Saving restarts the app view; your demo account is kept.</p>
+  <div class="row" style="margin-top:12px"><button class="btn primary" id="dlg-save">Save</button><button class="btn" id="dlg-cancel">Cancel</button></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let engine, aiNotice = '', feedError = '', cfg = {}, ai = {}, chart, series, eqChart, eqSeries, trades = [], lastTradeId = -1, decisions = [];
+
+const money = (n) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const px = (n) => n == null ? '–' : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 6 : 2 });
+const bar = (c) => ({ time: Math.floor(c.t / 1000), open: c.o, high: c.h, low: c.l, close: c.c });
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+const time = (t) => new Date(t).toLocaleTimeString();
+
+function makeCharts() {
+  const base = { layout: { background: { color: '#fbfcfa' }, textColor: '#5d6b82' }, grid: { vertLines: { color: '#e9ede4' }, horzLines: { color: '#e9ede4' } }, rightPriceScale: { borderColor: '#d6dbd0' }, timeScale: { borderColor: '#d6dbd0', timeVisible: true, secondsVisible: true } };
+  chart = LightweightCharts.createChart($('chart'), { ...base, width: $('chart').clientWidth, height: 340 });
+  series = chart.addCandlestickSeries({ upColor: '#0f766e', downColor: '#c2410c', borderVisible: false, wickUpColor: '#0f766e', wickDownColor: '#c2410c' });
+  eqChart = LightweightCharts.createChart($('eq'), { ...base, width: $('eq').clientWidth, height: 110, timeScale: { ...base.timeScale, visible: false } });
+  eqSeries = eqChart.addLineSeries({ color: '#2447b5', lineWidth: 2, priceLineVisible: false });
+  new ResizeObserver(() => { chart.applyOptions({ width: $('chart').clientWidth }); eqChart.applyOptions({ width: $('eq').clientWidth }); }).observe(document.body);
+}
+
+function setMarkers() {
+  const step = cfg.candleSec || 60;
+  const m = trades.map((t) => ({
+    time: Math.floor(t.t / 1000 / step) * step,
+    position: t.side === 'BUY' ? 'belowBar' : 'aboveBar',
+    color: t.side === 'BUY' ? '#0f766e' : '#c2410c',
+    shape: t.side === 'BUY' ? 'arrowUp' : 'arrowDown', text: t.side,
+  })).sort((a, b) => a.time - b.time);
+  series.setMarkers(m);
+}
+
+function renderTrades() {
+  const el = $('trades');
+  if (!trades.length) { el.innerHTML = '<div class="empty">No trades yet.</div>'; return; }
+  el.innerHTML = trades.slice().reverse().map((t) => `
+    <div class="item ${t.side === 'BUY' ? 'buy' : 'sell'}">
+      <div class="h"><span>${t.side} at ${px(t.price)}</span><span>${time(t.t)}</span></div>
+      ${t.pnl != null ? `<p class="num ${t.pnl >= 0 ? 'pos' : 'neg'}">${money(t.pnl)} (${t.pnlPct.toFixed(2)}%)</p>` : ''}
+      <p class="n">${esc(t.reason)}</p>
+    </div>`).join('');
+}
+
+function renderDecisions() {
+  const el = $('decisions');
+  if (!decisions.length) { el.innerHTML = '<div class="empty">Waiting for the first decision.</div>'; return; }
+  const trig = { candle: 'candle close', timer: 'timer', manual: 'asked manually' };
+  el.innerHTML = decisions.slice().reverse().map((d) => `
+    <div class="item ${d.action}">
+      <div class="h"><span>${d.action.toUpperCase()}${d.executed ? ' (done)' : ''} <span class="n">${esc(d.source)}, ${trig[d.trigger] || d.trigger}</span></span><span>${time(d.t)}${d.ms ? ' · ' + d.ms + ' ms' : ''}</span></div>
+      ${d.reason ? `<p>${esc(d.reason)}</p>` : ''}
+      ${d.note ? `<p class="n">${esc(d.note)}</p>` : ''}
+      ${d.error ? `<p class="e">${esc(d.error)}</p>` : ''}
+    </div>`).join('');
+}
+
+function renderState(s) {
+  if (s.price != null) $('price').textContent = px(s.price);
+  $('s-eq').textContent = money(s.equity);
+  $('s-pnl').textContent = money(s.pnl);
+  $('s-pnl').className = 'num ' + (s.pnl >= 0 ? 'pos' : 'neg');
+  $('s-pct').textContent = (s.pnlPct >= 0 ? '+' : '') + s.pnlPct.toFixed(2) + '% since start';
+  $('s-cash').textContent = money(s.cash);
+  if (s.pos) {
+    $('s-pos').textContent = s.pos.qty.toPrecision(4) + ' @ ' + px(s.pos.entry);
+    $('s-pos2').textContent = 'open ' + money(s.pos.upnl) + ' · stop ' + px(s.pos.sl) + ' · target ' + px(s.pos.tp);
+  } else { $('s-pos').textContent = s.halted ? 'Paused' : 'None'; $('s-pos2').textContent = s.halted ? 'daily loss limit reached' : ''; }
+  const id = s.trades.length ? s.trades[s.trades.length - 1].id : 0;
+  if (id !== lastTradeId) { lastTradeId = id; trades = s.trades; renderTrades(); if (series) setMarkers(); }
+}
+
+function renderAI(a) {
+  ai = a;
+  document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === a.limitMode));
+  if ($('provider').value !== a.provider) $('provider').value = a.provider;
+  $('toggle').textContent = a.running ? 'Pause AI' : 'Resume AI';
+  const fb = a.fallback ? 'the built-in rule bot takes over' : 'the bot waits';
+  $('explain').textContent = a.provider === 'rules'
+    ? 'No AI is used: the built-in indicator bot decides. It has no limits.'
+    : a.limitMode === 'limited'
+      ? `Asks the AI once when each candle closes, up to ${a.maxCallsPerDay} calls a day. After that, or if the provider says "too many requests", ${fb}.`
+      : `Asks the AI again every ${a.unlimitedIntervalSec} seconds with no daily cap. ${a.provider === 'ollama' ? 'Ollama runs on your computer, so it never runs out.' : 'Free cloud plans still answer "too many requests" at some point; then ' + fb + '.'}`;
+  let st = !a.running ? 'AI paused' : a.busy ? 'AI is thinking…' : 'AI is running';
+  st += ` · ${a.callsToday} AI calls today`;
+  if (a.limitMode === 'limited' && a.provider !== 'rules') st += ` of ${a.maxCallsPerDay}`;
+  if (a.backoffSec > 0) st += ` · slowed down by the provider for ${a.backoffSec}s`;
+  $('status').textContent = st;
+  $('status').className = 'status' + (a.backoffSec > 0 ? ' warn' : '');
+  aiNotice = a.missingKey ? `Add your ${a.providerName} API key in Settings to use the AI. ${a.fallback ? 'The rule bot is trading until then.' : 'No trades until then.'}` : '';
+  showNotice();
+}
+
+const send = (o) => engine && engine.handle(o);
+function showNotice() { const t = feedError || aiNotice; $('notice').hidden = !t; $('notice').textContent = t; }
+document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => send({ type: 'set', key: 'limitMode', value: b.dataset.mode }));
+$('provider').onchange = (e) => send({ type: 'set', key: 'provider', value: e.target.value });
+$('toggle').onclick = () => send({ type: 'toggleAI' });
+$('run').onclick = () => send({ type: 'runNow' });
+$('reset').onclick = () => { if (confirm('Reset the demo account to its starting balance?')) send({ type: 'reset' }); };
+
+const LABEL = { nvidia: 'NVIDIA', gemini: 'Gemini', groq: 'Groq', rules: 'rule bot (no AI)' };
+
+function onMsg(m) {
+  if (m.type === 'init') {
+    if (m.cfg) {
+      cfg = m.cfg; feedError = ''; showNotice();
+      $('sym').textContent = cfg.symbol + ' · ' + cfg.interval + (cfg.feed === 'mock' ? ' · fake prices' : ' · live');
+      $('provider').innerHTML = cfg.providers.map((p) => `<option value="${p}">${LABEL[p] || p}</option>`).join('');
+      series.setData(m.candles.map(bar));
+    }
+    lastTradeId = -1; decisions = m.decisions;
+    const seen = new Set();
+    eqSeries.setData(m.curve.filter(([t]) => !seen.has(t) && seen.add(t)).map(([t, v]) => ({ time: t, value: v })));
+    renderState(m.state); renderAI(m.ai); renderDecisions();
+  } else if (m.type === 'kline') series.update(bar(m.c));
+  else if (m.type === 'state') { renderState(m.state); renderAI(m.ai); if (m.eq) eqSeries.update({ time: m.eq[0], value: m.eq[1] }); }
+  else if (m.type === 'ai') renderAI(m.ai);
+  else if (m.type === 'decision') { decisions.push(m.d); if (decisions.length > 60) decisions.shift(); renderDecisions(); }
+  else if (m.type === 'feed') $('dot').classList.toggle('on', m.ok);
+  else if (m.type === 'error') { feedError = m.message; showNotice(); }
+}
+
+// ---- settings dialog ----
+const GROUPS = [
+  ['AI keys and models', [
+    ['nvidiaKey', 'NVIDIA API key (starts with nvapi-)', 'password'], ['nvidiaModel', 'NVIDIA model', 'text'],
+    ['geminiKey', 'Gemini API key', 'password'], ['geminiModel', 'Gemini model', 'text'],
+    ['groqKey', 'Groq API key', 'password'], ['groqModel', 'Groq model', 'text']]],
+  ['AI limit', [
+    ['maxCallsPerDay', 'Limited mode: most AI calls per day', 'number'],
+    ['unlimitedIntervalSec', 'Unlimited mode: seconds between AI calls', 'number'],
+    ['fallbackToRules', 'Use the rule bot when the AI is unavailable', 'checkbox']]],
+  ['Market', [
+    ['symbol', 'Symbol on Binance', 'text'], ['interval', 'Candle size', 'select:1m,5m,15m,1h'], ['feed', 'Prices', 'select:binance,mock']]],
+  ['Demo account', [
+    ['startBalance', 'Starting balance in USD (changing it starts a new account)', 'number'], ['feePct', 'Fee per trade, %', 'number'],
+    ['slippagePct', 'Slippage per fill, %', 'number'], ['maxPositionPct', 'Largest position, % of equity', 'number'],
+    ['maxDailyLossPct', 'Pause trading after a daily loss of, %', 'number'], ['tradeCooldownSec', 'Seconds between trades', 'number']]],
+];
+
+function buildSettings() {
+  const st = engine.settings;
+  $('dlg-body').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend>` + fields.map(([k, label, type]) => {
+    if (type === 'checkbox') return `<label class="fld chk"><input type="checkbox" id="f-${k}" ${st[k] ? 'checked' : ''}> ${label}</label>`;
+    if (type.startsWith('select:')) return `<label class="fld">${label}<select id="f-${k}">${type.slice(7).split(',').map((o) => `<option ${st[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
+    const extra = k === 'nvidiaModel' ? ' list="nvmodels"' : '';
+    return `<label class="fld">${label}<input type="${type}" id="f-${k}" value="${esc(st[k])}" ${type === 'number' ? 'step="any"' : 'autocomplete="off" autocapitalize="off"'}${extra}></label>`
+      + (k === 'nvidiaModel' ? '<datalist id="nvmodels"></datalist><button class="btn" id="load-models" type="button">Load NVIDIA model list</button><p class="hint" id="models-msg"></p>' : '');
+  }).join('') + '</fieldset>').join('');
+  $('load-models').onclick = async () => {
+    const key = $('f-nvidiaKey').value.trim(), msg = $('models-msg');
+    if (!key) { msg.textContent = 'Enter your NVIDIA API key first.'; return; }
+    msg.textContent = 'Loading…';
+    try {
+      const r = await fetch('https://integrate.api.nvidia.com/v1/models', { headers: { Authorization: 'Bearer ' + key } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const ids = (await r.json()).data.map((x) => x.id).sort();
+      $('nvmodels').innerHTML = ids.map((i) => `<option value="${esc(i)}">`).join('');
+      msg.textContent = ids.length + ' models loaded. Tap the model box to pick one.';
+    } catch (e) { msg.textContent = 'Could not load models: ' + e.message; }
+  };
+}
+$('settings-btn').onclick = () => { buildSettings(); $('dlg').showModal ? $('dlg').showModal() : $('dlg').setAttribute('open', ''); };
+$('dlg-cancel').onclick = () => ($('dlg').close ? $('dlg').close() : $('dlg').removeAttribute('open'));
+$('dlg-save').onclick = () => {
+  const out = {};
+  for (const [, fields] of GROUPS) for (const [k, , type] of fields) {
+    const el = $('f-' + k);
+    out[k] = type === 'checkbox' ? el.checked : type === 'number' ? (parseFloat(el.value) || 0) : el.value.trim();
+  }
+  if (out.symbol) out.symbol = out.symbol.toUpperCase();
+  engine.handle({ type: 'saveSettings', settings: out });
+  location.reload();
+};
+
+// ---- start ----
+makeCharts();
+engine = createEngine(onMsg);
+engine.start();
+
+// keep the screen awake while the app is open, and refresh the data after a long time in the background
+let wake = null, hiddenAt = 0;
+async function keepAwake() { try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* not available */ } }
+keepAwake();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 120000) location.reload(); else keepAwake();
+});
+</script>
+</body>
+</html>
